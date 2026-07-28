@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "flock",
+  "project_id": "06cb5960-f881-40e6-835d-2cd5089891fc"
+}
