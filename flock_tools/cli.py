@@ -42,6 +42,10 @@ def cmd_scan_wigle(args):
             count = scanner.scan_and_save()
         db_mod.finish_scan(session_id, count)
         print(f"{count} sightings")
+    except KeyboardInterrupt:
+        db_mod.finish_scan(session_id, 0, status="interrupted")
+        print("\ninterrupted")
+        sys.exit(130)
     except Exception as e:
         db_mod.finish_scan(session_id, 0, status=f"failed: {e}")
         logger.error("scan failed: %s", e)

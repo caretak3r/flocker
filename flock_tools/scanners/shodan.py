@@ -23,7 +23,7 @@ class ShodanScanner(BaseScanner):
     source = "shodan"
 
     def __init__(self, api_key: Optional[str] = None):
-        super().__init__(rate_limit=1.5)
+        super().__init__(rate_limit=1.5, max_retries=3)
         key = api_key or os.getenv("SHODAN_API_KEY", "")
         if not key:
             raise ValueError("SHODAN_API_KEY env var required")
@@ -41,6 +41,7 @@ class ShodanScanner(BaseScanner):
         logger.info("Shodan query: %s", query)
         results = []
         page = 1
+        first_total = 0
 
         while page <= max_pages:
             self._throttle()
@@ -64,12 +65,21 @@ class ShodanScanner(BaseScanner):
                 results.append(r)
 
             total = data.get("total", 0)
+            if page == 1:
+                first_total = total
+
             logger.info("  page %d: %d results (total: %d)",
                         page, len(data.get("matches", [])), total)
 
             if len(data.get("matches", [])) < 100:
                 break
             page += 1
+
+        if first_total > len(results):
+            logger.warning(
+                "Shodan result truncated: %d total, fetched %d (max_pages=%d)",
+                first_total, len(results), max_pages,
+            )
 
         return results
 

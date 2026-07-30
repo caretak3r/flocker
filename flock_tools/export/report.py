@@ -83,9 +83,12 @@ def generate_report(path: Optional[str] = None, source: Optional[str] = None) ->
     lines.append("Strongest signals:")
     sorted_cam = sorted(cameras, key=lambda c: c.get("signal") or -999, reverse=True)
     for c in sorted_cam[:10]:
+        sig = c.get('signal')
+        sig_str = f"{sig:>4}" if sig is not None else "   ?"
+        dtype = c.get('device_type') or '?'
         lines.append(f"  {c['device_id']:>20}  {c['ssid']:>16}  "
                       f"({c['lat']:.4f}, {c['lon']:.4f})  "
-                      f"{c.get('signal', '?'):>4} dBm  {c.get('device_type', '?')}")
+                      f"{sig_str} dBm  {dtype}")
 
     report = "\n".join(lines)
 

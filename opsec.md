@@ -1,5 +1,7 @@
 # OPSEC / Anonymity Infrastructure
 
+**This doc covers the threat model and architecture. For exact step-by-step commands, see `DEPLOYMENT_SOP.md`.**
+
 ## Threat Model
 
 **Adversary:** Flock Safety legal team, law enforcement, OSINT analysts tracking security researchers.
@@ -17,9 +19,36 @@
 ## Infrastructure Architecture
 
 ```
-[You] → [VPN] → [VPS (Tor node)] → [Research services]
-       ↕          ↕
-  [Tails USB]  [Whonix Gateway]
+                          ┌─────────────────────────────────────────────┐
+                          │           BURNER LAPTOP (Tails)             │
+                          │  ┌────────────────────────────────────────┐ │
+                          │  │  WireGuard client (wg0.conf)           │ │
+                          │  │  SSH key (id_ed25519)                  │ │
+                          │  │  Tor Browser (anonymized via Tor)      │ │
+                          │  └────────────────────────────────────────┘ │
+                          └──────────────────┬──────────────────────────┘
+                                              │ WireGuard tunnel (encrypted)
+                                              │ UDP :51820
+                                              ▼
+                          ┌─────────────────────────────────────────────┐
+                          │           VPS (Njalla / $4/mo XMR)          │
+                          │  ┌────────────────────────────────────────┐ │
+                          │  │  WireGuard server (wg0)                │ │
+                          │  │  SSH :2222 (key only, no root)         │ │
+                          │  │  Tor daemon (:9050 SOCKS5)             │ │
+                          │  │  Fail2Ban                              │ │
+                          │  │  UFW firewall                           │ │
+                          │  │  flock toolset (venv)                   │ │
+                          │  │  SQLite DB (~/.flock/flock.db)          │ │
+                          │  └────────────────────────────────────────┘ │
+                          └──────────────────┬──────────────────────────┘
+                                              │ Outbound via Tor SOCKS5
+                                              │ (all API queries)
+                                              ▼
+                          ┌─────────────────────────────────────────────┐
+                          │              TOR NETWORK                    │
+                          │  (WiGLE, Shodan, Censys API calls)          │
+                          └─────────────────────────────────────────────┘
 ```
 
 ### Layer 1: Hardware
@@ -33,69 +62,57 @@
 
 **CRITICAL:** Do not use personal devices — not even in airplane mode. Phones ping towers. Personal laptops have unique fingerprints.
 
-### Layer 2: Network
+### Layer 2: Network Flow
 
 ```
-Research laptop (Tails) → WireGuard → VPS → Tor → Target
-                              ↓
-                        Mullvad VPN → VPS → Internet
+YOU (Tails) ──WireGuard──▶ VPS ──Tor──▶ WiGLE API
+                              ──Tor──▶ Shodan API
+                              ──Tor──▶ Censys API
+                              ──Tor──▶ Any research target
 ```
 
-**Tails OS:**
-- Routes all traffic through Tor by default
-- Leaves no trace on host machine
-- Amnesic — reboot restores clean state
-- Pre-installed: Tor Browser, Electrum, CLI tools
+WiGLE/Shodan/Censys see only Tor exit node IPs. The VPS provider sees only:
+- WireGuard tunnel traffic (encrypted, can't inspect)
+- Tor circuit traffic (all looks like Tor traffic)
+- They don't know which Tor exit node or which API you're hitting
 
-**VPS ($5-10/mo):**
-- Purchase ONLY with Monero or prepaid gift card (no KYC)
-- Recommended: Njalla (crypto, no ID), OrangeWebsite, or 1984 Hosting
-- No personal details in WHOIS (required for most — Njalla provides shielded WHOIS)
-- OVH/Hetzner: require ID verification — use only as middle hop, not endpoint
+### Layer 3: VPS Provider (Njalla)
 
-**WireGuard from Tails to VPS:**
-- Keeps traffic encrypted between you and VPS
-- VPS sees only Tor exit node IPs
-- If VPS provider logs, they see VPN IP only
+Njalla is the recommended provider because:
+- **Accept XMR** — no credit card, no identity
+- **Shielded WHOIS** — your VPS IP's WHOIS shows Njalla's info, not yours
+- **Iceland jurisdiction** — strong privacy laws, weak LE cooperation
+- **No logs policy** — they claim no traffic logs. Assume they keep minimal metadata.
 
-### Layer 3: Research Services
+### Layer 4: Right to Disconnect
 
-| Service | OPSEC Approach |
-|---------|---------------|
-| **WiGLE API** | Query via Tor. Use different API key per session. Rate-limit to avoid pattern detection. |
-| **Shodan** | CLI via Tor, `shodan init <key>`. Use burner account (temp email + Monero payment if applicable). |
-| **Censys** | API via Tor. Login via burner email only. |
-| **GitHub** | Never. If code needs sharing: **anonymous pastebin** (privatebin.net), **Keybase** (no surveillance), or OnionShare. |
-| **DNS** | DoH via Tor. System DNS leaks are a known Tails config failure point. Verify: `dnsleaktest.com` through Tor Browser. |
-
-### Layer 4: Communications
-
-| Channel | OPSEC |
-|---------|-------|
-| **Matrix** | Via Tor on burner account on non-personal server. No phone number. |
-| **Signal** | Burner phone + burner number (VOIP, not tied to identity). Registration requires phone number — weakest link. |
-| **SimpleX** | No phone number required, but less common. |
-| **Email** | ProtonMail (anonymous) account via Tor, never accessed from personal device. |
-| **IRC** | Via Tor. ChatSecure or similar. |
+The VPS is disposable. If you get any indication of compromise:
+1. Log into Njalla → destroy VPS (takes 30 seconds)
+2. They have nothing linking it to you (XMR was fungible, email was ProtonMail via Tor)
+3. Buy a new one from a different provider with fresh XMR
 
 ## Operational Rules
 
 ### Before Any Session
 - [ ] Boot Tails on burner laptop
-- [ ] Verify Tor-connected (check.torproject.org)
+- [ ] Verify Tor-connected (`torify curl -s https://check.torproject.org | grep Congratulations`)
 - [ ] DNS leak test passed
 - [ ] WebRTC leak test passed (disable in about:config)
 - [ ] Camera lens physically covered (phone and laptop)
 - [ ] Microphone physically disconnected
+- [ ] WireGuard tunnel up (`sudo wg-quick up ~/Persistent/flock/wg0.conf`)
 
 ### During Session
 - Use distinct browser fingerprint per session (Tails Tor Browser → New Circuit → Different user-agent spoofing each time)
 - Never log into any personal account
 - Never search for anything that connects to your identity
-- If researching URLs that might appear in your browsing history: access them, but in isolated session
+- If researching URLs that might appear in your browsing history: access them, but in isolated session via Tor
 - Time your research sessions to not cluster at the same time as personal activity windows
+- All API calls go through the VPS over Tor — do not bypass this
 
 ### After Session
+- `exit` (close SSH to VPS)
+- `sudo wg-quick down ~/Persistent/flock/wg0.conf` (tear down WireGuard)
 - Shutdown → Tails wipes memory
 - Factory wipe burner phone
 - Burner phone battery physically removed (soldered battery: store in Faraday bag)
@@ -127,3 +144,5 @@ Standard operational security guidance compiled from:
 - Tails documentation
 - Whonix documentation
 - Previous published Flock research (GainSec documented their OPSEC approach in their whitepaper)
+
+**For exact commands: see `DEPLOYMENT_SOP.md`**

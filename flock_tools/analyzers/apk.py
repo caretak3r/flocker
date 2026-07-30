@@ -44,19 +44,33 @@ def find_apk() -> Optional[Path]:
     return None
 
 
-def download_apk(output: Path, source_url: Optional[str] = None) -> Optional[Path]:
-    import requests
+def download_apk(output: Path, source_url: Optional[str] = None, max_retries: int = 3) -> Optional[Path]:
+    import requests as req_lib
     url = source_url or os.getenv("FLOCK_APK_URL")
     if not url:
         logger.warning("No APK URL. Set FLOCK_APK_URL env or pass --url")
         return None
 
     logger.info("Downloading APK from %s", url)
-    resp = requests.get(url, timeout=120)
-    resp.raise_for_status()
-    output.write_bytes(resp.content)
-    logger.info("APK saved to %s (%d bytes)", output, len(resp.content))
-    return output
+    last_err = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            resp = req_lib.get(url, timeout=120)
+            resp.raise_for_status()
+            output.write_bytes(resp.content)
+            logger.info("APK saved to %s (%d bytes)", output, len(resp.content))
+            return output
+        except (req_lib.ConnectionError, req_lib.Timeout, req_lib.HTTPError) as e:
+            last_err = e
+            if attempt < max_retries:
+                wait = 2 ** attempt
+                logger.warning("Download failed (attempt %d/%d): %s — retrying in %ds",
+                               attempt, max_retries, e, wait)
+                import time
+                time.sleep(wait)
+            else:
+                raise RuntimeError(f"APK download failed after {max_retries} attempts: {last_err}")
+    return None
 
 
 def decompile(apk_path: Path, out_dir: Optional[Path] = None) -> Path:
