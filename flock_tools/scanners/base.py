@@ -31,7 +31,7 @@ class BaseScanner(abc.ABC):
         headers: Optional[dict] = None,
         timeout: float = 30,
     ) -> requests.Response:
-        last_err = None
+        last_err: Optional[Exception] = None
         for attempt in range(1, self.max_retries + 1):
             self._throttle()
             try:

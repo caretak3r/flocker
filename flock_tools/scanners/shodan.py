@@ -1,9 +1,7 @@
 import os
-import json
 import logging
+import re
 from typing import Optional
-
-import shodan
 
 from .base import BaseScanner
 from ..models import ShodanResult
@@ -19,15 +17,26 @@ FLOCK_QUERIES = [
 ]
 
 
+def _constrain_query(query: str, port: int, country: Optional[str]) -> str:
+    query = re.sub(r"\bport:\d+\b", "", query).strip()
+    constrained = f"{query} port:{port}"
+    if country:
+        constrained += f" country:{country}"
+    return constrained
+
+
 class ShodanScanner(BaseScanner):
     source = "shodan"
 
     def __init__(self, api_key: Optional[str] = None):
         super().__init__(rate_limit=1.5, max_retries=3)
+        import shodan
+
         key = api_key or os.getenv("SHODAN_API_KEY", "")
         if not key:
             raise ValueError("SHODAN_API_KEY env var required")
         self.api = shodan.Shodan(key)
+        self._api_error = shodan.exception.APIError
 
     def search(self, query: Optional[str] = None,
                port: int = 8080,
@@ -47,7 +56,7 @@ class ShodanScanner(BaseScanner):
             self._throttle()
             try:
                 data = self.api.search(query, page=page)
-            except shodan.exception.APIError as e:
+            except self._api_error as e:
                 logger.warning("Shodan API error on page %d: %s", page, e)
                 break
 
@@ -89,7 +98,7 @@ class ShodanScanner(BaseScanner):
         all_results = []
 
         for query in FLOCK_QUERIES:
-            results = self.search(query=query, port=port, country=country)
+            results = self.search(query=_constrain_query(query, port, country))
             for r in results:
                 key = (r.ip, r.port)
                 if key not in seen:

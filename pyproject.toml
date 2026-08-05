@@ -17,3 +17,12 @@ flock = "flock_tools.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["flock_tools"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.mypy]
+python_version = "3.10"
+packages = ["flock_tools"]
+ignore_missing_imports = true

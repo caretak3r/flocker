@@ -13,9 +13,18 @@ WIGLE_API = "https://api.wigle.net/api/v2"
 PAGE_SIZE = 100
 
 
+def infer_device_type(ssid: str) -> str:
+    upper = ssid.upper()
+    for device_type in ("condor", "bravo", "raven", "sparrow"):
+        if device_type.upper() in upper:
+            return device_type
+    return "falcon"
+
+
 def _parse_sighting(net: dict, source: str) -> CameraSighting:
+    ssid = net.get("ssid", "")
     return CameraSighting(
-        ssid=net.get("ssid", ""),
+        ssid=ssid,
         bssid=net.get("netid", ""),
         lat=net.get("trilat", 0.0),
         lon=net.get("trilong", 0.0),
@@ -23,6 +32,7 @@ def _parse_sighting(net: dict, source: str) -> CameraSighting:
         channel=net.get("channel", None),
         encryption=net.get("encryption", None),
         source=source,
+        device_type=infer_device_type(ssid),
         raw_data=json.dumps(net),
     )
 
@@ -74,6 +84,9 @@ class WiGLEScanner(BaseScanner):
 
         return results
 
+    def search(self, ssid: Optional[str] = None, **kwargs) -> list[CameraSighting]:
+        return self.search_ssid(ssid, **kwargs) if ssid else self.search_all_flock(**kwargs)
+
     def search_ssid(self, ssid: str, **kwargs) -> list[CameraSighting]:
         params = {"ssid": ssid, **kwargs}
         return self._search_paginated(params)
@@ -84,7 +97,7 @@ class WiGLEScanner(BaseScanner):
         lat2: float, lon2: float,
         ssid_filter: Optional[str] = None,
     ) -> list[CameraSighting]:
-        params = {
+        params: dict[str, object] = {
             "latrange1": lat1, "latrange2": lat2,
             "lonrange1": lon1, "lonrange2": lon2,
         }
@@ -108,11 +121,9 @@ class WiGLEScanner(BaseScanner):
         return all_results
 
     def scan_and_save(self, ssid: Optional[str] = None) -> int:
-        results = self.search_ssid(ssid) if ssid else self.search_all_flock()
+        results = self.search(ssid=ssid)
         for r in results:
             db_mod.upsert_camera(r)
-        if results:
-            self._infer_device_types()
         return len(results)
 
     def scan_bbox_and_save(
@@ -131,16 +142,7 @@ class WiGLEScanner(BaseScanner):
             "SELECT device_id, ssid FROM cameras WHERE device_type IS NULL AND source = 'wigle'"  # noqa: E501
         ).fetchall()
         for device_id, ssid in rows:
-            dtype = "falcon"
-            upper = ssid.upper()
-            if "CONDOR" in upper:
-                dtype = "condor"
-            elif "BRAVO" in upper:
-                dtype = "bravo"
-            elif "RAVEN" in upper:
-                dtype = "raven"
-            elif "SPARROW" in upper:
-                dtype = "sparrow"
+            dtype = infer_device_type(ssid)
             conn.execute(
                 "UPDATE cameras SET device_type = ? WHERE device_id = ? AND source = 'wigle'",  # noqa: E501
                 (dtype, device_id),

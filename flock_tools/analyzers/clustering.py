@@ -18,6 +18,7 @@ def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def dbscan_cluster(points: list[dict], eps_m: float = 50, min_pts: int = 2) -> dict:
     clusters = {}
     visited = set()
+    assigned = set()
     cluster_id = 0
 
     for i, p in enumerate(points):
@@ -31,23 +32,28 @@ def dbscan_cluster(points: list[dict], eps_m: float = 50, min_pts: int = 2) -> d
         if len(neighbors) < min_pts - 1:
             continue
 
-        members = [points[i]]
+        member_indexes = [i]
+        assigned.add(i)
         seed = set(neighbors)
 
         while seed:
             j = seed.pop()
-            if j in visited:
-                continue
-            visited.add(j)
+            if j not in visited:
+                visited.add(j)
+                q = points[j]
+                q_neighbors = [k for k, r in enumerate(points)
+                               if k != j and haversine(
+                                   q["lat"], q["lon"], r["lat"], r["lon"]
+                               ) < eps_m]
 
-            q = points[j]
-            q_neighbors = [k for k, r in enumerate(points)
-                           if k != j and haversine(q["lat"], q["lon"], r["lat"], r["lon"]) < eps_m]
+                if len(q_neighbors) >= min_pts - 1:
+                    seed.update(q_neighbors)
 
-            if len(q_neighbors) >= min_pts - 1:
-                seed.update(n for n in q_neighbors if n not in visited)
+            if j not in assigned:
+                assigned.add(j)
+                member_indexes.append(j)
 
-            members.append(q)
+        members = [points[index] for index in member_indexes]
 
         lat_center = sum(m["lat"] for m in members) / len(members)
         lon_center = sum(m["lon"] for m in members) / len(members)

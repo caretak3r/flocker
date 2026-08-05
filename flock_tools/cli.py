@@ -61,7 +61,7 @@ def cmd_scan_shodan(args):
     scanner = ShodanScanner()
     session_id = db_mod.start_scan("shodan", None)
     try:
-        results = scanner.search(port=args.port, country=args.country)
+        results = scanner.search_all_queries(port=args.port, country=args.country)
         for r in results:
             db_mod.upsert_shodan(r)
         db_mod.finish_scan(session_id, len(results))
@@ -157,7 +157,7 @@ def format_apk_report(report: dict) -> str:
         lines.append(f"Secrets ({len(sec)} found, showing first 30):")
         for s in sec[:30]:
             lines.append(f"  [{s['type']:>15}] {s['file']}:{s['line']}")
-            lines.append(f"    {s['match'][:100]}")
+            lines.append(f"    <redacted> fingerprint={s['fingerprint']}")
             lines.append("")
     return "\n".join(lines)
 
@@ -264,15 +264,24 @@ def main():
         logging.getLogger().setLevel(logging.DEBUG)
 
     match args.command:
-        case "init":     cmd_init(args)
-        case "wigle":    cmd_scan_wigle(args)
-        case "shodan":   cmd_scan_shodan(args)
-        case "list":     cmd_list(args)
-        case "export":   cmd_export(args)
-        case "stats":    cmd_stats(args)
-        case "clusters": cmd_clusters(args)
-        case "apk":      cmd_apk(args)
-        case "track":    cmd_track(args)
+        case "init":
+            cmd_init(args)
+        case "wigle":
+            cmd_scan_wigle(args)
+        case "shodan":
+            cmd_scan_shodan(args)
+        case "list":
+            cmd_list(args)
+        case "export":
+            cmd_export(args)
+        case "stats":
+            cmd_stats(args)
+        case "clusters":
+            cmd_clusters(args)
+        case "apk":
+            cmd_apk(args)
+        case "track":
+            cmd_track(args)
 
 
 if __name__ == "__main__":

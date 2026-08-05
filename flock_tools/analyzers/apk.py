@@ -1,10 +1,10 @@
 import os
 import re
 import json
+import hashlib
 import logging
 import subprocess
 import tempfile
-import zipfile
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -118,14 +118,16 @@ def scan_for_secrets(source_dir: Path) -> list[dict]:
 
         for pattern, label in SECRET_PATTERNS:
             for match in pattern.finditer(text):
-                line_before = text[max(0, match.start() - 100):match.start()]
                 line_num = text[:match.start()].count("\n") + 1
+                fingerprint = hashlib.sha256(
+                    match.group(0).encode("utf-8")
+                ).hexdigest()[:12]
                 findings.append({
                     "file": str(rel),
                     "line": line_num,
                     "type": label,
-                    "match": match.group(0)[:120],
-                    "context": line_before.strip()[-60:],
+                    "fingerprint": fingerprint,
+                    "preview": "<redacted>",
                 })
 
     return findings
@@ -136,9 +138,10 @@ def scan_manifest(source_dir: Path) -> dict:
     if not manifest_path.exists():
         manifest_path = source_dir / "AndroidManifest.xml"
     if not manifest_path.exists():
-        manifest_path = next(source_dir.rglob("AndroidManifest.xml"), None)
-    if not manifest_path:
-        return {}
+        discovered = next(source_dir.rglob("AndroidManifest.xml"), None)
+        if discovered is None:
+            return {}
+        manifest_path = discovered
 
     text = manifest_path.read_text(encoding="utf-8", errors="replace")
 
@@ -176,7 +179,7 @@ def analyze(apk_path: Optional[Path] = None) -> dict:
     secrets = scan_for_secrets(out_dir)
     unique_secrets = {}
     for s in secrets:
-        key = (s["file"], s["type"], s["match"])
+        key = (s["file"], s["type"], s["fingerprint"])
         if key not in unique_secrets:
             unique_secrets[key] = s
     secrets = list(unique_secrets.values())

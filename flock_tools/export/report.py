@@ -59,7 +59,7 @@ def export_geojson(path: str, source: Optional[str] = None):
 def generate_report(path: Optional[str] = None, source: Optional[str] = None) -> str:
     stats = db_mod.get_stats(source=source)
     scans = db_mod.get_recent_scans(20)
-    cameras = db_mod.get_cameras(limit=5000)
+    cameras = db_mod.get_cameras(source=source, limit=5000)
 
     lines = []
     lines.append("=" * 60)

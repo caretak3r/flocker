@@ -7,6 +7,22 @@
 
 > This is a security research reference document. All vulnerabilities described have been publicly disclosed, CVE-assigned, and reported to the vendor. No novel research here — this is a synthesis of published work.
 
+## Development verification
+
+After installing the project dependencies, run the suite from the repository root. The suite
+uses only Python's standard library and adds no test-only dependencies:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+Optional static checks, when the development tools are installed:
+
+```bash
+ruff check flock_tools tests
+mypy flock_tools
+```
+
 ## Devices
 
 | Model | Type | SoC | OS | Known Vulnerabilities |

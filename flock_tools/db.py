@@ -3,8 +3,8 @@ import json
 from datetime import datetime
 from typing import Optional
 
-from .config import DATA_DIR, DB_PATH
-from .models import CameraSighting, ShodanResult, ScanSession
+from .config import DB_PATH
+from .models import CameraSighting, ShodanResult
 
 
 SCHEMA = """
@@ -90,10 +90,11 @@ def upsert_camera(s: CameraSighting):
         conn.execute(
             """UPDATE cameras SET
                last_seen=?, lat=?, lon=?, signal=?, channel=?,
-               encryption=?, raw_data=?, ssid=?, bssid=?
+               encryption=?, raw_data=?, ssid=?, bssid=?,
+               device_type=COALESCE(?, device_type)
                WHERE device_id=? AND source=?""",
             (s.last_seen.isoformat(), s.lat, s.lon, s.signal, s.channel,
-             s.encryption, s.raw_data, s.ssid, s.bssid,
+             s.encryption, s.raw_data, s.ssid, s.bssid, s.device_type,
              s.device_id, s.source),
         )
     else:
@@ -174,6 +175,8 @@ def start_scan(source: str, bounding_box: Optional[str] = None) -> int:
         (source, bounding_box, datetime.utcnow().isoformat()),
     )
     session_id = cur.lastrowid
+    if session_id is None:
+        raise RuntimeError("failed to create scan session")
     conn.commit()
     conn.close()
     return session_id
