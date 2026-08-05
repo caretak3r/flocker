@@ -15,6 +15,7 @@
 6. **Credit card on VPS/drone** — payment trail
 7. **Home WiFi near target** — MAC address association
 8. **Distinct browsing behavior** — browser fingerprinting
+9. **VPS seizure by LE** — but see `le-compromise-resilience.md`: if the VPS holds no identity, no plaintext, no keys, and no analytics, seizure reveals nothing. Zero-trust the VPS from day one.
 
 ## Infrastructure Architecture
 
@@ -135,6 +136,7 @@ Good OPSEC means being a statistically uninteresting member of the set of all pe
 1. **Burn box detected in hotel room:** Deactivate by magnetism (USB kill, drive magnet wipe). Walk away. Don't go back.
 2. **VPS provider contacted by LE:** No log policy means you denied everything. VPS was not tied to you (Monero paid, Njalla shielded). No further contact.
 3. **Researcher ID tie any way:** Legal counsel. EFF. Do not talk to LE without lawyer. Document everything, make public immediately (publication = protection).
+4. **VPS seized by LE:** If deployed per `le-compromise-resilience.md`, the box held ciphertext, no keys, no identity. Do not reconnect. Destroy from Njalla panel. New VPS, new XMR wallet, new SSH key. The op continues.
 
 ## Source Attribution
 
